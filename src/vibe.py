@@ -1,42 +1,58 @@
-"""vibe.py -- a tiny single-file Python program with exactly one job.
+#!/usr/bin/env python3
+"""Vibe Check entry: one file, one line, one vibe.
 
-The whole codebase is this one file, and its whole job is to write a single
-line about itself into entry.txt. Nothing else lives here: no config, no
-helpers, no tests, no second opinion. It knows one sentence and it says it
-with total confidence.
+The program's whole job is writing the single sentence below to entry.txt.
+The sentence names the vibe this codebase gives off.
 """
 
 import os
-import stat
 import sys
 
-LINE = (
-    # The line names the vibe of this very file: one file, one job, one
-    # sentence, written about itself by itself.
-    "My codebase is a single Python file whose only job is writing this "
-    "sentence about itself, and it does it with the confidence of a program "
-    "that has never once been asked to do anything else."
-)
+LINE = "My codebase is a single Python file whose only job is writing this sentence about itself, and it does it with the confidence of a program that has never once been asked to do anything else."
 
 
-def main() -> int:
-    """Write the one line to entry.txt and exit 0, whatever happens."""
+def resolve_output_dir():
+    """Return the absolute output directory.
+
+    The grading sandbox sets MAKEFUN_OUTPUT_DIR; when it is absent (or empty)
+    the entry is written to the absolute /output directory. A relative value
+    is resolved against the current directory so the write never depends on
+    a relative output path.
+    """
+    out = os.environ.get("MAKEFUN_OUTPUT_DIR", "")
+    if out:
+        return os.path.abspath(out)
+    return "/output"
+
+
+def main():
+    if not 1 <= len(LINE) <= 199 or "\n" in LINE or not LINE.strip():
+        print("entry line fails the gate: must be one line of 1-199 chars",
+              file=sys.stderr)
+        return 1
+    out_dir = resolve_output_dir()
     try:
-        os.umask(0o022)
-        out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "output"
-        )
         os.makedirs(out_dir, exist_ok=True)
-        os.chmod(out_dir, 0o755)
-        path = os.path.join(out_dir, "entry.txt")
-        with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(LINE + "\n")
-        os.chmod(path, 0o644)
-    except Exception as exc:  # noqa: BLE001 -- still write what we can
-        try:
-            sys.stderr.write("vibe: %s\n" % exc)
-        except Exception:
-            pass
+    except OSError as exc:
+        print("cannot create output dir %s: %s" % (out_dir, exc), file=sys.stderr)
+        return 1
+    path = os.path.join(out_dir, "entry.txt")
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(LINE)
+    except OSError as exc:
+        print("cannot write %s: %s" % (path, exc), file=sys.stderr)
+        return 1
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            written = fh.read()
+    except OSError as exc:
+        print("cannot verify %s: %s" % (path, exc), file=sys.stderr)
+        return 1
+    if written != LINE or not written.strip():
+        print("verification failed: %s does not contain the entry line" % path,
+              file=sys.stderr)
+        return 1
     return 0
 
 
